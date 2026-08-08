@@ -532,7 +532,7 @@ private fun BackupSmsAccordion(
     onImport: () -> Unit,
     onParseSms: () -> Unit,
     onLoadBackupFiles: () -> Unit,
-    onShareFile: (com.myfinancemate.domain.service.BackupFileInfo) -> Unit
+    onShareFile: (com.myfinancemate.presentation.viewmodel.BackupFileInfo) -> Unit
 ) {
     val themeColors = LocalThemeColors.current
 
