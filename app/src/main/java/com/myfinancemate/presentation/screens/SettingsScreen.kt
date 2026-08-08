@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -30,6 +31,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.BarChart
@@ -181,10 +183,29 @@ fun SettingsScreen(
         containerColor = themeColors.background
     ) { padding ->
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp),
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // ── 1. Categories (not accordion — simple card) ──
+            // ── 1. About (moved to top with icon) ──
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = themeColors.cardBackground)
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Icon(Icons.Default.Info, contentDescription = null, tint = themeColors.primary, modifier = Modifier.size(24.dp))
+                            Text(stringResource(AppStrings.app_name), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold, color = themeColors.onSurface)
+                        }
+                        Text("\uD83D\uDC4B Version ${com.myfinancemate.BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodySmall, color = themeColors.onSurface.copy(alpha = 0.7f))
+                        Text("\uD83D\uDC97 Open-source \u2022 Made with \u2764\uFE0F", style = MaterialTheme.typography.bodySmall, color = themeColors.onSurface.copy(alpha = 0.7f))
+                        Text("\uD83D\uDC4D ${state.accountCount} accounts tracked", style = MaterialTheme.typography.bodySmall, color = themeColors.onSurface.copy(alpha = 0.7f))
+                    }
+                }
+            }
+
+            // ── 2. Categories (not accordion — simple card) ──
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth().clickable { onNavigateToCategories() },
@@ -282,17 +303,7 @@ fun SettingsScreen(
                 }
             }
 
-            item {
-                Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = themeColors.cardBackground)) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text(stringResource(AppStrings.app_name), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold, color = themeColors.onSurface)
-                        Text("Version ${com.myfinancemate.BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodySmall, color = themeColors.onSurface.copy(alpha = 0.7f))
-                        Text(stringResource(AppStrings.settings_open_source), style = MaterialTheme.typography.bodySmall, color = themeColors.onSurface.copy(alpha = 0.7f))
-                    }
-                }
-            }
-
-            // ── 4. SMS Rules Accordion ──
+            // ── 6. SMS Rules Accordion ──
             item {
                 SmsRulesAccordion(
                     smsRules = smsRules,
