@@ -4,10 +4,12 @@ import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -33,10 +35,15 @@ import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Rule
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -47,7 +54,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -65,11 +71,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.myfinancemate.data.local.entity.SmsRuleEntity
+import com.myfinancemate.data.local.entity.SmsRuleType
 import androidx.compose.ui.res.stringResource
 import com.myfinancemate.presentation.theme.AppStrings
 import com.myfinancemate.presentation.components.SetPinDialog
@@ -84,7 +92,7 @@ fun SettingsScreen(
     onNavigateToCategories: () -> Unit,
     onNavigateToNotifications: () -> Unit,
     onNavigateToReports: () -> Unit,
-    onNavigateToAccounts: () -> Unit = {},
+    onNavigateToAccounts: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -100,7 +108,11 @@ fun SettingsScreen(
     var senderId by remember { mutableStateOf("") }
     var senderName by remember { mutableStateOf("") }
 
-    // SMS permission launcher — triggers backup after permission granted
+    // Accordion expanded states
+    var themeExpanded by remember { mutableStateOf(false) }
+    var dataExpanded by remember { mutableStateOf(true) }
+    var smsDataExpanded by remember { mutableStateOf(false) }
+
     val smsPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { permissions ->
@@ -172,46 +184,7 @@ fun SettingsScreen(
             modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Theme Section
-            item {
-                Text(stringResource(AppStrings.settings_theme), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = themeColors.onBackground)
-                Text(stringResource(AppStrings.settings_theme_desc), style = MaterialTheme.typography.bodySmall, color = themeColors.onSurface.copy(alpha = 0.7f))
-            }
-
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AppTheme.entries.forEach { theme ->
-                        ThemeCard(
-                            theme = theme,
-                            isSelected = currentTheme == theme,
-                            onClick = { viewModel.setTheme(theme) }
-                        )
-                    }
-                }
-            }
-
-            item {
-                Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = themeColors.cardBackground)) {
-                    Row(modifier = Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Column {
-                            Text(stringResource(AppStrings.settings_dark_mode), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = themeColors.onSurface)
-                            Text(
-                                if (isSystemTheme) "Following system" else if (isDarkMode) "Dark" else "Light",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = themeColors.onSurface.copy(alpha = 0.7f)
-                            )
-                        }
-                        Switch(checked = isDarkMode, onCheckedChange = { viewModel.setDarkMode(it); viewModel.setSystemTheme(false) })
-                    }
-                }
-            }
-
-            // Categories Section
-            item {
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(stringResource(AppStrings.settings_data), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = themeColors.onBackground)
-            }
-
+            // ── 1. Categories (not accordion — simple card) ──
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth().clickable { onNavigateToCategories() },
@@ -234,241 +207,41 @@ fun SettingsScreen(
                 }
             }
 
-            // SMS Rules Section
+            // ── 2. Theme Accordion ──
             item {
-                Spacer(modifier = Modifier.height(4.dp))
-                Text("Accounts", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = themeColors.onBackground)
-                Text("Manage your bank accounts and primary selection", style = MaterialTheme.typography.bodySmall, color = themeColors.onSurface.copy(alpha = 0.7f))
-            }
-
-            item {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(onClick = onNavigateToAccounts),
-                    colors = CardDefaults.cardColors(containerColor = themeColors.cardBackground)
+                SettingsAccordion(
+                    title = stringResource(AppStrings.settings_theme),
+                    subtitle = stringResource(AppStrings.settings_theme_desc),
+                    icon = Icons.Default.Palette,
+                    expanded = themeExpanded,
+                    onToggle = { themeExpanded = !themeExpanded }
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Manage accounts", style = MaterialTheme.typography.bodyLarge, color = themeColors.onBackground)
-                            Text(
-                                if (state.accountCount > 0) "${state.accountCount} account(s) configured"
-                                else "No accounts yet",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = themeColors.onSurface.copy(alpha = 0.6f)
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AppTheme.entries.forEach { theme ->
+                            ThemeCard(
+                                theme = theme,
+                                isSelected = currentTheme == theme,
+                                onClick = { viewModel.setTheme(theme) }
                             )
                         }
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                            contentDescription = "Open accounts",
-                            tint = themeColors.onSurface.copy(alpha = 0.6f)
-                        )
-                    }
-                }
-            }
-
-            item {
-                Spacer(modifier = Modifier.height(8.dp))
-                Text("Fixed Expense Detection", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = themeColors.onBackground)
-                Text("Auto-create reminders for recurring monthly expenses", style = MaterialTheme.typography.bodySmall, color = themeColors.onSurface.copy(alpha = 0.7f))
-            }
-
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = themeColors.cardBackground)
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text(
-                            "Minimum months: ${state.minOccurrences}",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = themeColors.onBackground
-                        )
-                        Slider(
-                            value = state.minOccurrences.toFloat(),
-                            onValueChange = { viewModel.setMinOccurrences(it.toInt()) },
-                            valueRange = 2f..6f,
-                            steps = 3
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            "Variance tolerance: ${state.variancePercent.toInt()}%",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = themeColors.onBackground
-                        )
-                        Slider(
-                            value = state.variancePercent.toFloat(),
-                            onValueChange = { viewModel.setVariancePercent(it.toDouble()) },
-                            valueRange = 5f..25f,
-                            steps = 7
-                        )
-                    }
-                }
-            }
-
-            item {
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(stringResource(AppStrings.settings_sms_rules), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = themeColors.onBackground)
-                Text(stringResource(AppStrings.settings_add_rule_desc), style = MaterialTheme.typography.bodySmall, color = themeColors.onSurface.copy(alpha = 0.7f))
-            }
-
-            item {
-                if (showAddRule) {
-                    Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = themeColors.cardBackground)) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            OutlinedTextField(value = senderId, onValueChange = { senderId = it }, label = { Text(stringResource(AppStrings.settings_sender_id_label)) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                            Spacer(modifier = Modifier.height(8.dp))
-                            OutlinedTextField(value = senderName, onValueChange = { senderName = it }, label = { Text(stringResource(AppStrings.settings_bank_name_label)) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                androidx.compose.material3.TextButton(onClick = { showAddRule = false; senderId = ""; senderName = "" }) { Text(stringResource(AppStrings.label_cancel)) }
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Button(onClick = { if (senderId.isNotBlank()) { viewModel.addSmsRule(senderId, senderName); senderId = ""; senderName = ""; showAddRule = false } }) { Text(stringResource(AppStrings.label_add)) }
-                            }
-                        }
-                    }
-                } else {
-                    OutlinedButton(onClick = { showAddRule = true }, modifier = Modifier.fillMaxWidth()) {
-                        Icon(Icons.Default.Add, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(stringResource(AppStrings.settings_add_rule))
-                    }
-                }
-            }
-
-            items(smsRules, key = { it.id }) { rule ->
-                Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = themeColors.cardBackground)) {
-                    Row(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(rule.senderId, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = themeColors.onSurface)
-                            if (rule.senderName.isNotBlank()) Text(rule.senderName, style = MaterialTheme.typography.bodySmall, color = themeColors.onSurface.copy(alpha = 0.7f))
-                        }
-                        Switch(checked = rule.isActive, onCheckedChange = { viewModel.toggleSmsRule(rule) })
-                        IconButton(onClick = { viewModel.deleteSmsRule(rule) }) { Icon(Icons.Default.Delete, contentDescription = "Delete", tint = themeColors.error) }
-                    }
-                }
-            }
-
-            // Backup & Restore
-            item { Spacer(modifier = Modifier.height(4.dp)); Text(stringResource(AppStrings.settings_backup_restore), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = themeColors.onBackground) }
-            item {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Button(onClick = { val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type = "text/xml"; putExtra(Intent.EXTRA_TITLE, "financemate_backup.xml") }; backupLauncher.launch(intent) }, modifier = Modifier.weight(1f), enabled = !state.backupInProgress) {
-                        if (state.backupInProgress) CircularProgressIndicator(modifier = Modifier.height(20.dp).width(20.dp), strokeWidth = 2.dp) else Text(stringResource(AppStrings.settings_export))
-                    }
-                    OutlinedButton(onClick = { val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type = "*/*" }; restoreLauncher.launch(intent) }, modifier = Modifier.weight(1f), enabled = !state.restoreInProgress) {
-                        if (state.restoreInProgress) CircularProgressIndicator(modifier = Modifier.height(20.dp).width(20.dp), strokeWidth = 2.dp) else Text(stringResource(AppStrings.settings_import))
-                    }
-                }
-            }
-
-            // SMS Utilities
-            item {
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(stringResource(AppStrings.settings_sms_utilities), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = themeColors.onBackground)
-                Text(stringResource(AppStrings.backup_parse_desc), style = MaterialTheme.typography.bodySmall, color = themeColors.onSurface.copy(alpha = 0.7f))
-            }
-
-            item {
-                Button(
-                    onClick = { requestSmsPermissionAndBackup() },
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = !state.smsBackupInProgress
-                ) {
-                    if (state.smsBackupInProgress) {
-                        CircularProgressIndicator(modifier = Modifier.height(20.dp).width(20.dp), strokeWidth = 2.dp)
-                    } else {
-                        Icon(Icons.Default.Backup, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(stringResource(AppStrings.backup_parse_button))
-                    }
-                }
-            }
-
-            state.smsBackupResult?.let { result ->
-                item {
-                    Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = themeColors.cardBackground)) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Text(stringResource(AppStrings.backup_complete), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = themeColors.primary)
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(stringResource(AppStrings.backup_total_sms, result.totalSms), style = MaterialTheme.typography.bodyMedium)
-                            Text(stringResource(AppStrings.backup_bank_transactions, result.bankTransactions), style = MaterialTheme.typography.bodyMedium)
-                            Text(stringResource(AppStrings.backup_notifications_count, result.notifications), style = MaterialTheme.typography.bodyMedium)
-                            if (result.bankBreakdown.isNotEmpty()) {
-                                Spacer(modifier = Modifier.height(8.dp))
-                                Text(stringResource(AppStrings.backup_bank_breakdown), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
-                                result.bankBreakdown.forEach { (bank, count) ->
-                                    Text(stringResource(AppStrings.backup_bank_entry, bank, count), style = MaterialTheme.typography.bodySmall)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            state.smsBackupError?.let { error ->
-                item {
-                    Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = themeColors.error.copy(alpha = 0.1f))) {
-                        Text(
-                            "Backup failed: $error",
-                            modifier = Modifier.padding(16.dp),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = themeColors.error
-                        )
-                    }
-                }
-            }
-
-            item {
-                OutlinedButton(
-                    onClick = { viewModel.loadBackupFiles() },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(Icons.Default.FolderOpen, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(stringResource(AppStrings.backup_view_files))
-                }
-            }
-
-            if (state.backupFiles.isNotEmpty()) {
-                items(state.backupFiles) { file ->
-                    Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = themeColors.cardBackground)) {
-                        Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(file.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                                Text("${file.date} • ${file.size}", style = MaterialTheme.typography.bodySmall, color = themeColors.onSurface.copy(alpha = 0.6f))
-                                Text(file.path, style = MaterialTheme.typography.bodySmall, color = themeColors.onSurface.copy(alpha = 0.4f), maxLines = 1)
-                            }
-                            IconButton(onClick = {
-                                val fileObj = java.io.File(file.path)
-                                if (fileObj.exists()) {
-                                    val uri = androidx.core.content.FileProvider.getUriForFile(
-                                        context,
-                                        "${context.packageName}.fileprovider",
-                                        fileObj
+                        Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = themeColors.cardBackground)) {
+                            Row(modifier = Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Column {
+                                    Text(stringResource(AppStrings.settings_dark_mode), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = themeColors.onSurface)
+                                    Text(
+                                        if (isSystemTheme) "Following system" else if (isDarkMode) "Dark" else "Light",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = themeColors.onSurface.copy(alpha = 0.7f)
                                     )
-                                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                        type = "application/xml"
-                                        putExtra(Intent.EXTRA_STREAM, uri)
-                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                    }
-                                    context.startActivity(Intent.createChooser(shareIntent, "Share backup file"))
                                 }
-                            }) {
-                                Icon(Icons.Default.Share, contentDescription = "Share", tint = themeColors.primary)
+                                Switch(checked = isDarkMode, onCheckedChange = { viewModel.setDarkMode(it); viewModel.setSystemTheme(false) })
                             }
                         }
                     }
                 }
             }
 
-            // Security
-            item { Spacer(modifier = Modifier.height(4.dp)); Text(stringResource(AppStrings.settings_security), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = themeColors.onBackground) }
+            // ── 3. Data / Security / About (not accordion — simple cards) ──
             item {
                 Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = themeColors.cardBackground)) {
                     Column(modifier = Modifier.padding(16.dp)) {
@@ -509,22 +282,377 @@ fun SettingsScreen(
                 }
             }
 
-            // About
-            item { Spacer(modifier = Modifier.height(4.dp)); Text(stringResource(AppStrings.settings_about), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = themeColors.onBackground) }
             item {
                 Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = themeColors.cardBackground)) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text(stringResource(AppStrings.app_name), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold, color = themeColors.onSurface)
-                        Text(stringResource(AppStrings.settings_version), style = MaterialTheme.typography.bodySmall, color = themeColors.onSurface.copy(alpha = 0.7f))
+                        Text("Version ${com.myfinancemate.BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodySmall, color = themeColors.onSurface.copy(alpha = 0.7f))
                         Text(stringResource(AppStrings.settings_open_source), style = MaterialTheme.typography.bodySmall, color = themeColors.onSurface.copy(alpha = 0.7f))
                     }
                 }
+            }
+
+            // ── 4. SMS Rules Accordion ──
+            item {
+                SmsRulesAccordion(
+                    smsRules = smsRules,
+                    isAddRuleVisible = showAddRule,
+                    senderId = senderId,
+                    senderName = senderName,
+                    onSenderIdChange = { senderId = it },
+                    onSenderNameChange = { senderName = it },
+                    onToggleAddRule = {
+                        showAddRule = !showAddRule
+                        if (!showAddRule) { senderId = ""; senderName = "" }
+                    },
+                    onConfirmAddRule = {
+                        if (senderId.isNotBlank()) {
+                            viewModel.addSmsRule(senderId, senderName)
+                            senderId = ""; senderName = ""
+                            showAddRule = false
+                        }
+                    },
+                    onToggleRule = { viewModel.toggleSmsRule(it) },
+                    onDeleteRule = { viewModel.deleteSmsRule(it) }
+                )
+            }
+
+            // ── 5. Backup & Restore + SMS Utilities Accordion ──
+            item {
+                BackupSmsAccordion(
+                    smsDataExpanded = smsDataExpanded,
+                    onToggle = { smsDataExpanded = !smsDataExpanded },
+                    state = state,
+                    onExport = {
+                        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = "text/xml"
+                            putExtra(Intent.EXTRA_TITLE, "financemate_backup.xml")
+                        }
+                        backupLauncher.launch(intent)
+                    },
+                    onImport = {
+                        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = "*/*"
+                        }
+                        restoreLauncher.launch(intent)
+                    },
+                    onParseSms = { requestSmsPermissionAndBackup() },
+                    onLoadBackupFiles = { viewModel.loadBackupFiles() },
+                    onShareFile = { file ->
+                        val fileObj = java.io.File(file.path)
+                        if (fileObj.exists()) {
+                            val uri = androidx.core.content.FileProvider.getUriForFile(
+                                context, "${context.packageName}.fileprovider", fileObj
+                            )
+                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                type = "application/xml"
+                                putExtra(Intent.EXTRA_STREAM, uri)
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            }
+                            context.startActivity(Intent.createChooser(shareIntent, "Share backup file"))
+                        }
+                    }
+                )
             }
 
             item { Spacer(modifier = Modifier.height(16.dp)) }
         }
     }
 }
+
+// ── Generic Settings Accordion ──
+
+@Composable
+private fun SettingsAccordion(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    val themeColors = LocalThemeColors.current
+
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        colors = CardDefaults.cardColors(containerColor = themeColors.cardBackground)
+    ) {
+        Column {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onToggle() }
+                    .padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(icon, contentDescription = null, tint = themeColors.primary, modifier = Modifier.size(24.dp))
+                Spacer(modifier = Modifier.width(12.dp))
+                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = themeColors.onBackground, modifier = Modifier.weight(1f))
+                Icon(
+                    imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                    contentDescription = if (expanded) "Collapse" else "Expand",
+                    tint = themeColors.onSurface.copy(alpha = 0.5f)
+                )
+            }
+
+            AnimatedVisibility(
+                visible = expanded,
+                enter = expandVertically(expandFrom = Alignment.Top),
+                exit = shrinkVertically(shrinkTowards = Alignment.Top)
+            ) {
+                Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    content()
+                }
+            }
+        }
+    }
+}
+
+// ── Sms Rules Accordion ──
+
+@Composable
+private fun SmsRulesAccordion(
+    smsRules: List<SmsRuleEntity>,
+    isAddRuleVisible: Boolean,
+    senderId: String,
+    senderName: String,
+    onSenderIdChange: (String) -> Unit,
+    onSenderNameChange: (String) -> Unit,
+    onToggleAddRule: () -> Unit,
+    onConfirmAddRule: () -> Unit,
+    onToggleRule: (SmsRuleEntity) -> Unit,
+    onDeleteRule: (SmsRuleEntity) -> Unit
+) {
+    val themeColors = LocalThemeColors.current
+    var expanded by remember { mutableStateOf(false) }
+
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        colors = CardDefaults.cardColors(containerColor = themeColors.cardBackground)
+    ) {
+        Column {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { expanded = !expanded }
+                    .padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Default.Rule, contentDescription = null, tint = themeColors.primary, modifier = Modifier.size(24.dp))
+                Spacer(modifier = Modifier.width(12.dp))
+                Text(stringResource(AppStrings.settings_sms_rules), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = themeColors.onBackground, modifier = Modifier.weight(1f))
+                if (smsRules.isNotEmpty()) {
+                    Text("${smsRules.size}", style = MaterialTheme.typography.bodySmall, color = themeColors.onSurface.copy(alpha = 0.5f))
+                    Spacer(modifier = Modifier.width(8.dp))
+                }
+                Icon(
+                    imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                    contentDescription = if (expanded) "Collapse" else "Expand",
+                    tint = themeColors.onSurface.copy(alpha = 0.5f)
+                )
+            }
+
+            AnimatedVisibility(
+                visible = expanded,
+                enter = expandVertically(expandFrom = Alignment.Top),
+                exit = shrinkVertically(shrinkTowards = Alignment.Top)
+            ) {
+                Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(AppStrings.settings_add_rule_desc), style = MaterialTheme.typography.bodySmall, color = themeColors.onSurface.copy(alpha = 0.7f))
+
+                    if (isAddRuleVisible) {
+                        Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = themeColors.cardBackground)) {
+                            Column(modifier = Modifier.padding(16.dp)) {
+                                OutlinedTextField(value = senderId, onValueChange = onSenderIdChange, label = { Text(stringResource(AppStrings.settings_sender_id_label)) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                                Spacer(modifier = Modifier.height(8.dp))
+                                OutlinedTextField(value = senderName, onValueChange = onSenderNameChange, label = { Text(stringResource(AppStrings.settings_bank_name_label)) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                    androidx.compose.material3.TextButton(onClick = onToggleAddRule) { Text(stringResource(AppStrings.label_cancel)) }
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Button(onClick = onConfirmAddRule) { Text(stringResource(AppStrings.label_add)) }
+                                }
+                            }
+                        }
+                    } else {
+                        OutlinedButton(onClick = onToggleAddRule, modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Default.Add, contentDescription = null)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(stringResource(AppStrings.settings_add_rule))
+                        }
+                    }
+
+                    smsRules.forEach { rule ->
+                        SmsRuleCard(rule = rule, onToggle = { onToggleRule(rule) }, onDelete = { onDeleteRule(rule) })
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SmsRuleCard(rule: SmsRuleEntity, onToggle: () -> Unit, onDelete: () -> Unit) {
+    val themeColors = LocalThemeColors.current
+    Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = themeColors.cardBackground)) {
+        Row(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(rule.senderId, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = themeColors.onSurface)
+                if (rule.senderName.isNotBlank()) Text(rule.senderName, style = MaterialTheme.typography.bodySmall, color = themeColors.onSurface.copy(alpha = 0.7f))
+                Text(
+                    text = when (rule.ruleType) {
+                        SmsRuleType.SALARY -> "Salary"
+                        SmsRuleType.FIXED_EXPENSE -> "Fixed Expense"
+                        SmsRuleType.TRANSACTION -> "Transaction"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = when (rule.ruleType) {
+                        SmsRuleType.SALARY -> themeColors.tertiary
+                        SmsRuleType.FIXED_EXPENSE -> themeColors.error
+                        SmsRuleType.TRANSACTION -> themeColors.onSurface.copy(alpha = 0.6f)
+                    }
+                )
+            }
+            Switch(checked = rule.isActive, onCheckedChange = { onToggle() })
+            IconButton(onClick = onDelete) { Icon(Icons.Default.Delete, contentDescription = "Delete", tint = themeColors.error) }
+        }
+    }
+}
+
+// ── Backup & Restore + SMS Utilities Accordion ──
+
+@Composable
+private fun BackupSmsAccordion(
+    smsDataExpanded: Boolean,
+    onToggle: () -> Unit,
+    state: com.myfinancemate.presentation.viewmodel.SettingsState,
+    onExport: () -> Unit,
+    onImport: () -> Unit,
+    onParseSms: () -> Unit,
+    onLoadBackupFiles: () -> Unit,
+    onShareFile: (com.myfinancemate.domain.service.BackupFileInfo) -> Unit
+) {
+    val themeColors = LocalThemeColors.current
+
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        colors = CardDefaults.cardColors(containerColor = themeColors.cardBackground)
+    ) {
+        Column {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onToggle() }
+                    .padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Default.Backup, contentDescription = null, tint = themeColors.primary, modifier = Modifier.size(24.dp))
+                Spacer(modifier = Modifier.width(12.dp))
+                Text(stringResource(AppStrings.settings_backup_restore), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = themeColors.onBackground, modifier = Modifier.weight(1f))
+                Icon(
+                    imageVector = if (smsDataExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                    contentDescription = if (smsDataExpanded) "Collapse" else "Expand",
+                    tint = themeColors.onSurface.copy(alpha = 0.5f)
+                )
+            }
+
+            AnimatedVisibility(
+                visible = smsDataExpanded,
+                enter = expandVertically(expandFrom = Alignment.Top),
+                exit = shrinkVertically(shrinkTowards = Alignment.Top)
+            ) {
+                Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+
+                    // ── Backup & Restore ──
+                    Text(stringResource(AppStrings.settings_backup_restore), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold, color = themeColors.onSurface)
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Button(onClick = onExport, modifier = Modifier.weight(1f), enabled = !state.backupInProgress) {
+                            if (state.backupInProgress) CircularProgressIndicator(modifier = Modifier.height(20.dp).width(20.dp), strokeWidth = 2.dp) else Text(stringResource(AppStrings.settings_export))
+                        }
+                        OutlinedButton(onClick = onImport, modifier = Modifier.weight(1f), enabled = !state.restoreInProgress) {
+                            if (state.restoreInProgress) CircularProgressIndicator(modifier = Modifier.height(20.dp).width(20.dp), strokeWidth = 2.dp) else Text(stringResource(AppStrings.settings_import))
+                        }
+                    }
+
+                    HorizontalDivider(color = themeColors.onSurface.copy(alpha = 0.1f))
+
+                    // ── SMS Utilities ──
+                    Text(stringResource(AppStrings.settings_sms_utilities), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold, color = themeColors.onSurface)
+                    Text(stringResource(AppStrings.backup_parse_desc), style = MaterialTheme.typography.bodySmall, color = themeColors.onSurface.copy(alpha = 0.7f))
+
+                    Button(
+                        onClick = onParseSms,
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !state.smsBackupInProgress
+                    ) {
+                        if (state.smsBackupInProgress) {
+                            CircularProgressIndicator(modifier = Modifier.height(20.dp).width(20.dp), strokeWidth = 2.dp)
+                        } else {
+                            Icon(Icons.Default.Backup, contentDescription = null)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(stringResource(AppStrings.backup_parse_button))
+                        }
+                    }
+
+                    state.smsBackupResult?.let { result ->
+                        Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = themeColors.cardBackground)) {
+                            Column(modifier = Modifier.padding(16.dp)) {
+                                Text(stringResource(AppStrings.backup_complete), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = themeColors.primary)
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Text(stringResource(AppStrings.backup_total_sms, result.totalSms), style = MaterialTheme.typography.bodyMedium)
+                                Text(stringResource(AppStrings.backup_bank_transactions, result.bankTransactions), style = MaterialTheme.typography.bodyMedium)
+                                Text(stringResource(AppStrings.backup_notifications_count, result.notifications), style = MaterialTheme.typography.bodyMedium)
+                                if (result.bankBreakdown.isNotEmpty()) {
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Text(stringResource(AppStrings.backup_bank_breakdown), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
+                                    result.bankBreakdown.forEach { (bank, count) ->
+                                        Text(stringResource(AppStrings.backup_bank_entry, bank, count), style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    state.smsBackupError?.let { error ->
+                        Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = themeColors.error.copy(alpha = 0.1f))) {
+                            Text(
+                                "Backup failed: $error",
+                                modifier = Modifier.padding(16.dp),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = themeColors.error
+                            )
+                        }
+                    }
+
+                    OutlinedButton(onClick = onLoadBackupFiles, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Default.FolderOpen, contentDescription = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(stringResource(AppStrings.backup_view_files))
+                    }
+
+                    state.backupFiles.forEach { file ->
+                        Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = themeColors.cardBackground)) {
+                            Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(file.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                    Text("${file.date} • ${file.size}", style = MaterialTheme.typography.bodySmall, color = themeColors.onSurface.copy(alpha = 0.6f))
+                                    Text(file.path, style = MaterialTheme.typography.bodySmall, color = themeColors.onSurface.copy(alpha = 0.4f), maxLines = 1)
+                                }
+                                IconButton(onClick = { onShareFile(file) }) {
+                                    Icon(Icons.Default.Share, contentDescription = "Share", tint = themeColors.primary)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ── Theme Card ──
 
 @Composable
 private fun ThemeCard(theme: AppTheme, isSelected: Boolean, onClick: () -> Unit) {
@@ -554,4 +682,14 @@ private fun ThemeCard(theme: AppTheme, isSelected: Boolean, onClick: () -> Unit)
             }
         }
     }
+}
+
+@Composable
+private fun HorizontalDivider(color: Color) {
+    Spacer(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(1.dp)
+            .background(color)
+    )
 }

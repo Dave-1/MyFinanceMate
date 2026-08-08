@@ -28,9 +28,9 @@ android {
     signingConfigs {
         create("release") {
             storeFile = file(System.getenv("MYFINANCEMATE_KEYSTORE_PATH") ?: "../myfinanceMate.keystore")
-            storePassword = System.getenv("MYFINANCEMATE_KEYSTORE_PASSWORD") ?: error("MYFINANCEMATE_KEYSTORE_PASSWORD not set")
-            keyAlias = System.getenv("MYFINANCEMATE_KEY_ALIAS") ?: error("MYFINANCEMATE_KEY_ALIAS not set")
-            keyPassword = System.getenv("MYFINANCEMATE_KEY_PASSWORD") ?: error("MYFINANCEMATE_KEY_PASSWORD not set")
+            storePassword = System.getenv("MYFINANCEMATE_KEYSTORE_PASSWORD") ?: ""
+            keyAlias = System.getenv("MYFINANCEMATE_KEY_ALIAS") ?: ""
+            keyPassword = System.getenv("MYFINANCEMATE_KEY_PASSWORD") ?: ""
         }
     }
 
@@ -73,6 +73,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
