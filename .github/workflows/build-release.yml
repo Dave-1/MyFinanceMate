@@ -48,26 +48,23 @@ jobs:
           name: release-apk
           path: app/build/outputs/apk/release/app-release.apk
 
-      - name: Delete old release asset
-        run: |
-          TAG="${{ github.ref_name }}"
-          RELEASE_ID=$(gh api repos/Dave-1/MyFinanceMate/releases/tags/${TAG} --jq '.id')
-          ASSET_NAME="MyFinanceMate.${TAG#v}.apk"
-          ASSET_ID=$(gh api "repos/Dave-1/MyFinanceMate/releases/${RELEASE_ID}/assets" --jq ".[] | select(.name == \"${ASSET_NAME}\") | .id" 2>/dev/null || true)
-          if [ -n "$ASSET_ID" ]; then
-            gh api -X DELETE repos/Dave-1/MyFinanceMate/releases/assets/$ASSET_ID || true
-          fi
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
       - name: Upload APK to release
         run: |
           TAG="${{ github.ref_name }}"
-          RELEASE_ID=$(gh api repos/Dave-1/MyFinanceMate/releases/tags/${TAG} --jq '.id')
-          UPLOAD_URL=$(gh api repos/Dave-1/MyFinanceMate/releases/${RELEASE_ID} --jq '.upload_url' | sed 's/{?name,label}//')
-          curl -s -X POST "${UPLOAD_URL}?name=MyFinanceMate.${TAG#v}.apk" \
-            -H "Authorization: Bearer $GITHUB_TOKEN" \
-            -H "Content-Type: application/vnd.android.package-archive" \
+          RELEASE_ID=$(gh api repos/Dave-1/MyFinanceMate/releases/tags/${TAG} --jq '.id' 2>/dev/null || echo "")
+          if [ -z "$RELEASE_ID" ]; then
+            echo "No release found for tag ${TAG}, creating one"
+            RELEASE_ID=$(gh api repos/Dave-1/MyFinanceMate/releases -f tag_name="$TAG" -f name="$TAG" -f body="Release $TAG" --jq '.id')
+          fi
+          # Delete old asset if exists
+          ASSET_NAME="MyFinanceMate.${TAG#v}.apk"
+          ASSET_ID=$(gh api "repos/Dave-1/MyFinanceMate/releases/${RELEASE_ID}/assets" --jq ".[] | select(.name == \"${ASSET_NAME}\") | .id" 2>/dev/null || echo "")
+          if [ -n "$ASSET_ID" ]; then
+            gh api -X DELETE "repos/Dave-1/MyFinanceMate/releases/assets/$ASSET_ID" || true
+          fi
+          # Upload new asset
+          gh api -X POST "repos/Dave-1/MyFinanceMate/releases/${RELEASE_ID}/assets?name=${ASSET_NAME}" \
+            -H "Content-Type: application/zip" \
             --data-binary @app/build/outputs/apk/release/app-release.apk
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
