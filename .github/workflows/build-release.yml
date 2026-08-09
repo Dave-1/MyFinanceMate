@@ -53,9 +53,9 @@ jobs:
           TAG="${{ github.ref_name }}"
           RELEASE_ID=$(gh api repos/Dave-1/MyFinanceMate/releases/tags/${TAG} --jq '.id')
           ASSET_NAME="MyFinanceMate.${TAG#v}.apk"
-          ASSET_ID=$(gh api "repos/Dave-1/MyFinanceMate/releases/${RELEASE_ID}/assets" --jq ".[] | select(.name == \"${ASSET_NAME}\") | .id")
+          ASSET_ID=$(gh api "repos/Dave-1/MyFinanceMate/releases/${RELEASE_ID}/assets" --jq ".[] | select(.name == \"${ASSET_NAME}\") | .id" 2>/dev/null || true)
           if [ -n "$ASSET_ID" ]; then
-            gh api -X DELETE repos/Dave-1/MyFinanceMate/releases/assets/$ASSET_ID
+            gh api -X DELETE repos/Dave-1/MyFinanceMate/releases/assets/$ASSET_ID || true
           fi
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
