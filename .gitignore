@@ -25,6 +25,12 @@ package-lock.json
 tmp_build/
 *.hprof
 nul
+*.idsig
+*.bak
+*.tmp
+_verify.txt
+__pycache__/
+.superpowers/
 
 # SMS backups — contain real user messages. NEVER commit/push (contains phone numbers, bank alerts, personal data)
 sms_backup_*.xml
