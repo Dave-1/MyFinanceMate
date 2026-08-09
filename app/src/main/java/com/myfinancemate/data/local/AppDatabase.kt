@@ -55,6 +55,8 @@ abstract class AppDatabase : RoomDatabase() {
                 // Transactions — new columns
                 db.execSQL("ALTER TABLE transactions ADD COLUMN accountId INTEGER")
                 db.execSQL("ALTER TABLE transactions ADD COLUMN isSalary INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE transactions ADD COLUMN senderInfo TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE transactions ADD COLUMN updatedAt INTEGER NOT NULL DEFAULT 0")
                 db.execSQL("CREATE INDEX IF NOT EXISTS idx_transactions_accountId ON transactions(accountId)")
 
                 // Fixed expense config — no DEFAULT clauses
